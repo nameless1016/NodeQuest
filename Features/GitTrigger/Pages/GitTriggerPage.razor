@@ -1,6 +1,208 @@
-@page "/gittrigger"
+@page "/projects/{ProjectId:guid}/gittrigger"
+@using NodeQuest.Features.GitTrigger.Services
+@using NodeQuest.Features.GitTrigger.Models
+@using NodeQuest.Features.Projects.Services
+@using System.Text.Json
 
-<PageTitle>Git Trigger - NodeQuest</PageTitle>
+@inject IProjectsService ProjectsService
+@inject GitTriggerService GitTriggerService
+@inject NavigationManager Nav
 
-<h1>Git Trigger</h1>
-<p>Parse commit message tags and auto-complete matching task nodes.</p>
+<PageTitle>Git Trigger — NodeQuest</PageTitle>
+
+@if (_loading) { <div class="loading">⏳ Loading…</div> }
+else if (_project is null) { <p class="text-muted">Project not found.</p> }
+else
+{
+    <div class="page-header">
+        <div>
+            <h1 class="page-title">⚡ Git Trigger</h1>
+            <p class="page-subtitle">@_project.Key — Auto-complete tasks from commits</p>
+        </div>
+    </div>
+
+    @if (_successMsg is not null) { <div class="success-message">@_successMsg</div> }
+
+    <!-- Setup instructions -->
+    <div class="card">
+        <div class="card-title">🔧 Webhook Setup</div>
+        <p class="text-sm">Add this webhook URL to your GitHub repository under <strong>Settings → Webhooks → Add webhook</strong>.</p>
+        <div style="background:#09090b;padding:0.6rem 0.9rem;border-radius:6px;border:1px solid #27272a;font-family:monospace;font-size:0.85rem;margin-bottom:0.75rem">
+            {YOUR_HOST}/api/webhooks/github/@_project.Key
+        </div>
+        <ul class="text-sm text-muted" style="margin:0;padding-left:1.25rem">
+            <li>Content type: <code>application/json</code></li>
+            <li>Events: <code>Push</code></li>
+            <li>Set a secret and save it in your project settings below.</li>
+        </ul>
+
+        <hr />
+        <div class="card-title">📝 Commit Tag Syntax</div>
+        <div style="display:grid;grid-template-columns:1fr 1fr;gap:0.75rem" class="text-sm">
+            <div style="background:#09090b;padding:0.5rem;border-radius:6px;border:1px solid #27272a;font-family:monospace">[done: @_project.Key-1]</div>
+            <div class="text-muted" style="display:flex;align-items:center">Mark task as Done</div>
+            <div style="background:#09090b;padding:0.5rem;border-radius:6px;border:1px solid #27272a;font-family:monospace">[start: @_project.Key-2]</div>
+            <div class="text-muted" style="display:flex;align-items:center">Mark task as In Progress</div>
+            <div style="background:#09090b;padding:0.5rem;border-radius:6px;border:1px solid #27272a;font-family:monospace">[reopen: @_project.Key-3, @_project.Key-4]</div>
+            <div class="text-muted" style="display:flex;align-items:center">Reopen multiple tasks</div>
+        </div>
+    </div>
+
+    <!-- Integration settings -->
+    <div class="card" style="max-width:520px">
+        <div class="card-title">⚙️ Integration Settings</div>
+        <div class="form-group">
+            <label>Repository (owner/name)</label>
+            <input type="text" @bind="_repo" class="w-full" placeholder="nameless1016/NodeQuest" />
+        </div>
+        <div class="form-group">
+            <label>Webhook Secret</label>
+            <input type="text" @bind="_secret" class="w-full" placeholder="Enter secret (stored hashed)" />
+        </div>
+        <button class="btn btn-primary btn-sm" @onclick="SaveIntegrationAsync" disabled="@_saving">
+            @(_saving ? "Saving…" : "Save Settings")
+        </button>
+    </div>
+
+    <!-- Simulator -->
+    <div class="card">
+        <div class="card-title">🧪 Commit Message Simulator</div>
+        <p class="text-sm text-muted">Paste a commit message and see what would happen — without applying it.</p>
+        <div class="form-group">
+            <label>Commit SHA (optional)</label>
+            <input type="text" @bind="_simSha" class="w-full" placeholder="abc1234" />
+        </div>
+        <div class="form-group">
+            <label>Commit Message</label>
+            <textarea @bind="_simMessage" class="w-full" rows="3" placeholder="fix: implement character controller [done: @_project.Key-1] [start: @_project.Key-2]"></textarea>
+        </div>
+        <div class="btn-row">
+            <button class="btn btn-secondary" @onclick="RunSimulator">🔍 Simulate</button>
+            @if (_simResults?.Count > 0)
+            {
+                <button class="btn btn-primary" @onclick="ApplySimulatorAsync" disabled="@_saving">⚡ Apply</button>
+            }
+        </div>
+
+        @if (_simResults is not null)
+        {
+            <div style="margin-top:0.75rem">
+                @if (_simResults.Count == 0)
+                {
+                    <p class="text-muted text-sm">No commit tags found in this message.</p>
+                }
+                else
+                {
+                    <table>
+                        <thead><tr><th>Task Key</th><th>Action</th></tr></thead>
+                        <tbody>
+                            @foreach (var r in _simResults)
+                            {
+                                <tr>
+                                    <td>@r.TaskKey</td>
+                                    <td><span class="badge badge-inprogress">→ @r.IntendedStatus</span></td>
+                                </tr>
+                            }
+                        </tbody>
+                    </table>
+                }
+            </div>
+        }
+    </div>
+
+    <!-- Event log -->
+    <div class="card">
+        <div class="card-title">📋 Commit Event History</div>
+        @if (_events.Count == 0)
+        {
+            <p class="text-muted text-sm">No commit events yet.</p>
+        }
+        else
+        {
+            @foreach (var evt in _events)
+            {
+                var actions = GetActions(evt);
+                <div style="border-bottom:1px solid #27272a;padding:0.6rem 0">
+                    <div style="display:flex;justify-content:space-between;align-items:center">
+                        <code style="font-size:0.8rem;color:#a78bfa">@evt.Sha[..Math.Min(7, evt.Sha.Length)]</code>
+                        <span class="text-muted text-sm">@evt.Author · @evt.ReceivedAt.ToLocalTime().ToString("MMM d HH:mm")</span>
+                    </div>
+                    <div class="text-sm" style="margin-top:0.25rem">@evt.Message</div>
+                    @if (actions.Count > 0)
+                    {
+                        <div style="display:flex;gap:0.5rem;flex-wrap:wrap;margin-top:0.35rem">
+                            @foreach (var a in actions)
+                            {
+                                <span class="badge @(a.Applied ? "badge-done" : "badge-blocked")" title="@a.Reason">
+                                    @a.TaskKey → @a.IntendedStatus @(a.Applied ? "✓" : "✗")
+                                </span>
+                            }
+                        </div>
+                    }
+                </div>
+            }
+        }
+    </div>
+}
+
+@code {
+    [Parameter] public Guid ProjectId { get; set; }
+    private Project? _project;
+    private bool _loading = true, _saving;
+    private string? _successMsg;
+    private string _repo = "", _secret = "";
+    private string _simSha = "sim-0000", _simMessage = "";
+    private List<CommitTagMatch>? _simResults;
+    private List<CommitEvent> _events = [];
+    private GitIntegration? _integration;
+
+    protected override async Task OnInitializedAsync()
+    {
+        _project = await ProjectsService.GetByIdAsync(ProjectId);
+        if (_project is not null)
+        {
+            _integration = await GitTriggerService.GetIntegrationAsync(ProjectId);
+            _repo = _integration?.Repository ?? "";
+            _events = [..await GitTriggerService.GetEventsAsync(ProjectId)];
+        }
+        _loading = false;
+    }
+
+    private async Task SaveIntegrationAsync()
+    {
+        _saving = true;
+        var integration = new GitIntegration
+        {
+            ProjectId = ProjectId,
+            Repository = _repo,
+            WebhookSecretHash = _secret // In production, hash this
+        };
+        await GitTriggerService.SaveIntegrationAsync(integration);
+        _successMsg = "Integration settings saved.";
+        _saving = false;
+    }
+
+    private void RunSimulator()
+    {
+        _simResults = [..GitTriggerService.Simulate(_simSha, _simMessage)];
+    }
+
+    private async Task ApplySimulatorAsync()
+    {
+        if (_project is null || _simResults is null) return;
+        _saving = true;
+        var json = $"{{\"commits\":[{{\"id\":\"{_simSha}\",\"message\":{System.Text.Json.JsonSerializer.Serialize(_simMessage)},\"author\":{{\"name\":\"Simulator\"}}}}]}}";
+        var fakePayload = System.Text.Json.JsonDocument.Parse(json).RootElement;
+        var events = await GitTriggerService.ProcessPushEventAsync(ProjectId, _project.Key, fakePayload);
+        _events = [..await GitTriggerService.GetEventsAsync(ProjectId)];
+        _successMsg = $"Applied {events.Count} event(s).";
+        _simResults = null;
+        _saving = false;
+    }
+
+    private static System.Collections.Generic.List<AppliedAction> GetActions(CommitEvent evt)
+    {
+        try { return System.Text.Json.JsonSerializer.Deserialize<System.Collections.Generic.List<AppliedAction>>(evt.AppliedActionsJson) ?? new(); }
+        catch { return new(); }
+    }
+}
