@@ -2,8 +2,8 @@ namespace NodeQuest.Shared.Models;
 
 public enum NodeTaskStatus
 {
-    Pending,
-    Blocked,
+    Todo,
     InProgress,
-    Completed
+    Blocked,
+    Done
 }
