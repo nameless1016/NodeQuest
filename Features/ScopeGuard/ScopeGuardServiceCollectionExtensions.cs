@@ -7,7 +7,8 @@ public static class ScopeGuardServiceCollectionExtensions
 {
     public static IServiceCollection AddScopeGuardFeature(this IServiceCollection services)
     {
-        services.AddScoped<IScopeGuardService, ScopeGuardService>();
+        services.AddSingleton<ScopeGuardService>();
+        services.AddScoped<ScopeGuardDataService>();
         return services;
     }
 }
