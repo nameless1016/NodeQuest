@@ -1,0 +1,26 @@
+@using Blazor.Diagrams.Components.Renderers
+@using NodeQuest.Shared.Models
+
+<div class="diagram-node status-@Node.Task.Status @(Node.IsOnCriticalPath ? "critical-path" : "") @(Node.Selected ? "selected" : "")">
+    <PortRenderer Port="Node.InputPort" />
+    <div class="node-key">@Node.Task.Key</div>
+    <div class="node-title">@Node.Task.Title</div>
+    <div class="node-meta">
+        <span class="cat-@Node.Task.Category">@Node.Task.Category</span>
+        <span>@Node.Task.EstimateHours h</span>
+        <span class="badge @StatusClass(Node.Task.Status)">@Node.Task.Status</span>
+    </div>
+    <PortRenderer Port="Node.OutputPort" />
+</div>
+
+@code {
+    [Parameter] public TaskDiagramNodeModel Node { get; set; } = default!;
+
+    private static string StatusClass(NodeTaskStatus s) => s switch
+    {
+        NodeTaskStatus.InProgress => "badge-inprogress",
+        NodeTaskStatus.Blocked => "badge-blocked",
+        NodeTaskStatus.Done => "badge-done",
+        _ => "badge-todo"
+    };
+}

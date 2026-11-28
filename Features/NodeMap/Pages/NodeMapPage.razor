@@ -1,6 +1,461 @@
-@page "/nodemap"
+@page "/projects/{ProjectId:guid}/nodemap"
+@using Blazor.Diagrams
+@using Blazor.Diagrams.Components
+@using Blazor.Diagrams.Core.Models
+@using Blazor.Diagrams.Core.Models.Base
+@using Blazor.Diagrams.Core.PathGenerators
+@using Blazor.Diagrams.Core.Routers
+@using NodeQuest.Features.NodeMap.Components
+@using NodeQuest.Features.NodeMap.Services
+@using NodeQuest.Features.Projects.Services
+@using NodeQuest.Features.ScopeGuard.Services
 
-<PageTitle>Node Map - NodeQuest</PageTitle>
+@inject INodeMapService NodeMapService
+@inject ITaskStatusUpdater StatusUpdater
+@inject IProjectsService ProjectsService
+@inject ScopeGuardDataService ScopeGuardData
+@inject ScopeGuardService Calculator
+@inject DependencyService DependencyService
 
-<h1>Visual Node Map</h1>
-<p>Connect asset tasks and track dependency blocking.</p>
+<PageTitle>Node Map — NodeQuest</PageTitle>
+
+@if (_loading) { <div class="loading">⏳ Loading node map…</div> }
+else if (_project is null) { <p class="text-muted">Project not found.</p> }
+else
+{
+    <div class="page-header" style="margin-bottom:0.75rem">
+        <div>
+            <h1 class="page-title" style="font-size:1.1rem">🔗 @_project.Key — Node Map</h1>
+        </div>
+        <div class="btn-row">
+            <label style="font-size:0.8rem;display:flex;align-items:center;gap:0.4rem;cursor:pointer">
+                <input type="checkbox" checked="@_showCriticalPath" @onchange="ToggleCriticalPath" /> Show Critical Path
+            </label>
+            <button class="btn btn-sm btn-secondary" @onclick="SeedSampleAsync">🎮 Sample Pipeline</button>
+            <button class="btn btn-sm btn-primary" @onclick="StartAddNode">➕ Add Task</button>
+        </div>
+    </div>
+
+    @if (_errorMsg is not null) { <div class="error-message">⚠️ @_errorMsg</div> }
+    @if (_successMsg is not null) { <div class="success-message">✅ @_successMsg</div> }
+
+    <div class="nodemap-container">
+        <div class="nodemap-canvas">
+            @if (_nodes.Count == 0)
+            {
+                <div class="empty-state" style="position:absolute;top:50%;left:50%;transform:translate(-50%,-50%);z-index:10">
+                    <div class="icon">🗺️</div>
+                    <p>No tasks yet. Add one or seed a sample pipeline.</p>
+                </div>
+            }
+            <CascadingValue Value="_diagram" IsFixed="true">
+                <DiagramCanvas />
+            </CascadingValue>
+        </div>
+
+        <div class="nodemap-panel">
+            @if (_addingNode || _editingNode is not null)
+            {
+                <h3 style="margin:0;font-size:0.95rem">@(_editingNode is null ? "Add Task" : "Edit Task")</h3>
+                <div class="form-group">
+                    <label>Title</label>
+                    <input type="text" @bind="_nodeForm.Title" class="w-full" placeholder="Task title" />
+                </div>
+                <div class="form-group">
+                    <label>Category</label>
+                    <select @bind="_nodeForm.Category" class="w-full">
+                        @foreach (var cat in Enum.GetValues<TaskCategory>())
+                        {
+                            <option value="@cat">@cat</option>
+                        }
+                    </select>
+                </div>
+                <div class="form-group">
+                    <label>Estimate (hours)</label>
+                    <input type="number" @bind="_nodeForm.EstimateHours" class="w-full" min="0" step="0.5" />
+                </div>
+                <div class="form-group">
+                    <label>Description</label>
+                    <textarea @bind="_nodeForm.Description" class="w-full" rows="2"></textarea>
+                </div>
+                @if (_pendingScopeWarning is not null)
+                {
+                    <div class="error-message" style="font-size:0.78rem;">
+                        @_pendingScopeWarning
+                    </div>
+                }
+                <div class="btn-row">
+                    <button class="btn btn-primary btn-sm" @onclick="SaveNodeAsync">
+                        @(_pendingScopeWarning is not null ? "Confirm & Add" : "Save")
+                    </button>
+                    <button class="btn btn-secondary btn-sm" @onclick="CancelEdit">Cancel</button>
+                </div>
+            }
+            else if (_selectedNode is not null)
+            {
+                <h3 style="margin:0;font-size:0.95rem">@_selectedNode.Key — @_selectedNode.Title</h3>
+                <div>
+                    <span class="badge @StatusClass(_selectedNode.Status)">@_selectedNode.Status</span>
+                    <span class="text-muted text-sm" style="margin-left:0.5rem">@_selectedNode.Category · @_selectedNode.EstimateHours h</span>
+                </div>
+                @if (!string.IsNullOrWhiteSpace(_selectedNode.Description))
+                {
+                    <p class="text-sm text-muted">@_selectedNode.Description</p>
+                }
+
+                @if (_selectedNode.Status == NodeTaskStatus.Blocked)
+                {
+                    var blocking = DependencyService.GetBlockingKeys(_selectedNode.Id, _connections, _nodes);
+                    <div class="error-message" style="font-size:0.78rem;">
+                        🚫 Blocked by: @string.Join(", ", blocking)
+                    </div>
+                }
+
+                <hr />
+                <div class="form-group">
+                    <label>Set Status</label>
+                    <select @bind="_newStatus" class="w-full">
+                        @foreach (var s in Enum.GetValues<NodeTaskStatus>().Where(s => s != NodeTaskStatus.Blocked))
+                        {
+                            <option value="@s">@s</option>
+                        }
+                    </select>
+                </div>
+                <button class="btn btn-primary btn-sm w-full" @onclick="ApplyStatusAsync">Apply Status</button>
+
+                <hr />
+                <div class="form-group">
+                    <label>Connect FROM (upstream) node key</label>
+                    <input type="text" @bind="_connectFromKey" class="w-full" placeholder="e.g. NQ-1" />
+                </div>
+                <button class="btn btn-secondary btn-sm w-full" @onclick="AddConnectionAsync">Add Connection →</button>
+
+                <hr />
+                <div class="btn-row">
+                    <button class="btn btn-secondary btn-sm" @onclick="StartEditNode">✏️ Edit</button>
+                    <button class="btn btn-danger btn-sm" @onclick="DeleteNodeAsync">🗑️ Delete</button>
+                </div>
+
+                @if (_connections.Any(c => c.ToNodeId == _selectedNode.Id))
+                {
+                    <hr />
+                    <div class="text-sm text-muted">Incoming connections:</div>
+                    @foreach (var conn in _connections.Where(c => c.ToNodeId == _selectedNode.Id))
+                    {
+                        var fromNode = _nodes.FirstOrDefault(n => n.Id == conn.FromNodeId);
+                        <div class="flex items-center gap-1 text-sm" style="margin-top:0.25rem">
+                            <span>@fromNode?.Key → @_selectedNode.Key</span>
+                            <button class="btn btn-danger btn-sm" style="padding:0.1rem 0.4rem;font-size:0.7rem"
+                                    @onclick="() => DeleteConnectionAsync(conn.Id)">×</button>
+                        </div>
+                    }
+                }
+            }
+            else
+            {
+                <div class="text-muted text-sm">Drag nodes to arrange them, drag from right port to left port to connect, or click a node to edit.</div>
+                <hr />
+                <div class="text-sm"><strong>@_nodes.Count</strong> tasks · <strong>@_connections.Count</strong> connections</div>
+                <div class="text-sm">Total hours: <strong>@_nodes.Sum(n => n.EstimateHours) h</strong></div>
+            }
+        </div>
+    </div>
+}
+
+@code {
+    [Parameter] public Guid ProjectId { get; set; }
+    private Project? _project;
+    private List<TaskNode> _nodes = [];
+    private List<NodeConnection> _connections = [];
+    private bool _loading = true;
+    private string? _errorMsg, _successMsg, _pendingScopeWarning;
+
+    private TaskNode? _selectedNode;
+    private bool _addingNode;
+    private TaskNode? _editingNode;
+    private TaskNode _nodeForm = new();
+    private NodeTaskStatus _newStatus = NodeTaskStatus.Todo;
+    private string _connectFromKey = "";
+    private bool _showCriticalPath;
+    private List<Guid> _criticalPath = [];
+
+    private readonly BlazorDiagram _diagram = new();
+    private readonly Dictionary<Guid, TaskDiagramNodeModel> _diagramNodes = new();
+    private readonly Dictionary<string, Guid> _linkToConn = new();
+    private bool _syncingDiagram;
+
+    protected override async Task OnInitializedAsync()
+    {
+        _diagram.Options.Links.DefaultRouter = new NormalRouter();
+        _diagram.Options.Links.DefaultPathGenerator = new SmoothPathGenerator();
+        _diagram.RegisterComponent<TaskDiagramNodeModel, TaskNodeWidget>();
+
+        _diagram.SelectionChanged += OnSelectionChanged;
+        _diagram.Links.Added += OnLinkAdded;
+        _diagram.Links.Removed += OnLinkRemoved;
+
+        await LoadAsync();
+    }
+
+    private async Task LoadAsync()
+    {
+        _project = await ProjectsService.GetByIdAsync(ProjectId);
+        _nodes = [.. await NodeMapService.GetNodesAsync(ProjectId)];
+        _connections = [.. await NodeMapService.GetConnectionsAsync(ProjectId)];
+        _criticalPath = [.. DependencyService.GetCriticalPath(_nodes, _connections)];
+        RebuildDiagram();
+        _loading = false;
+    }
+
+    private void RebuildDiagram()
+    {
+        _syncingDiagram = true;
+        try
+        {
+            _diagram.Links.Clear();
+            _diagram.Nodes.Clear();
+            _diagramNodes.Clear();
+            _linkToConn.Clear();
+
+            foreach (var node in _nodes)
+            {
+                var isCrit = _showCriticalPath && _criticalPath.Contains(node.Id);
+                var model = new TaskDiagramNodeModel(node, isCrit);
+                model.Moved += OnNodeMoved;
+                _diagramNodes[node.Id] = model;
+                _diagram.Nodes.Add(model);
+            }
+
+            foreach (var conn in _connections)
+            {
+                if (!_diagramNodes.TryGetValue(conn.FromNodeId, out var fromModel) ||
+                    !_diagramNodes.TryGetValue(conn.ToNodeId, out var toModel))
+                    continue;
+
+                var link = new LinkModel(fromModel.OutputPort, toModel.InputPort)
+                {
+                    TargetMarker = LinkMarker.Arrow,
+                    Color = _showCriticalPath && _criticalPath.Contains(conn.FromNodeId) && _criticalPath.Contains(conn.ToNodeId)
+                        ? "#f59e0b"
+                        : "#52525b"
+                };
+                _linkToConn[link.Id] = conn.Id;
+                _diagram.Links.Add(link);
+            }
+        }
+        finally
+        {
+            _syncingDiagram = false;
+        }
+    }
+
+    private void OnSelectionChanged(SelectableModel model)
+    {
+        if (model is TaskDiagramNodeModel nodeModel && nodeModel.Selected)
+        {
+            SelectNode(nodeModel.Task);
+            InvokeAsync(StateHasChanged);
+        }
+    }
+
+    private async void OnNodeMoved(MovableModel model)
+    {
+        if (_syncingDiagram || model is not TaskDiagramNodeModel nodeModel) return;
+        await NodeMapService.UpdatePositionAsync(nodeModel.Task.Id, nodeModel.Position.X, nodeModel.Position.Y);
+    }
+
+    private async void OnLinkAdded(BaseLinkModel link)
+    {
+        if (_syncingDiagram) return;
+
+        link.TargetChanged += async (_, _, _) =>
+        {
+            if (_syncingDiagram) return;
+            if (link.Source?.Model is PortModel srcPort && link.Target?.Model is PortModel tgtPort &&
+                srcPort.Parent is TaskDiagramNodeModel fromNode && tgtPort.Parent is TaskDiagramNodeModel toNode)
+            {
+                var (_, err) = await NodeMapService.AddConnectionAsync(ProjectId, fromNode.Task.Id, toNode.Task.Id);
+                if (err is not null)
+                {
+                    _errorMsg = err;
+                }
+                else
+                {
+                    _errorMsg = null;
+                    _successMsg = $"Connected {fromNode.Task.Key} → {toNode.Task.Key}.";
+                }
+                await InvokeAsync(async () =>
+                {
+                    await LoadAsync();
+                    StateHasChanged();
+                });
+            }
+        };
+    }
+
+    private async void OnLinkRemoved(BaseLinkModel link)
+    {
+        if (_syncingDiagram) return;
+        if (_linkToConn.TryGetValue(link.Id, out var connId))
+        {
+            await NodeMapService.DeleteConnectionAsync(connId, ProjectId);
+            await InvokeAsync(async () =>
+            {
+                await LoadAsync();
+                StateHasChanged();
+            });
+        }
+    }
+
+    private void ToggleCriticalPath(ChangeEventArgs e)
+    {
+        _showCriticalPath = (bool)(e.Value ?? false);
+        RebuildDiagram();
+    }
+
+    private void StartAddNode()
+    {
+        _addingNode = true;
+        _editingNode = null;
+        _nodeForm = new TaskNode();
+        _pendingScopeWarning = null;
+        _errorMsg = _successMsg = null;
+    }
+
+    private void SelectNode(TaskNode node)
+    {
+        _selectedNode = node;
+        _newStatus = node.Status == NodeTaskStatus.Blocked ? NodeTaskStatus.Todo : node.Status;
+        _addingNode = false;
+        _editingNode = null;
+        _pendingScopeWarning = null;
+        _errorMsg = _successMsg = null;
+        _connectFromKey = "";
+    }
+
+    private void StartEditNode()
+    {
+        _editingNode = _selectedNode;
+        _pendingScopeWarning = null;
+        _nodeForm = new TaskNode
+        {
+            Id = _selectedNode!.Id,
+            Title = _selectedNode.Title,
+            Description = _selectedNode.Description,
+            Category = _selectedNode.Category,
+            EstimateHours = _selectedNode.EstimateHours
+        };
+    }
+
+    private void CancelEdit()
+    {
+        _addingNode = false;
+        _editingNode = null;
+        _pendingScopeWarning = null;
+        _nodeForm = new();
+    }
+
+    private async Task SaveNodeAsync()
+    {
+        _errorMsg = null;
+        if (_editingNode is not null)
+        {
+            var updated = new TaskNode
+            {
+                Id = _editingNode.Id,
+                Title = _nodeForm.Title,
+                Description = _nodeForm.Description,
+                Category = _nodeForm.Category,
+                EstimateHours = _nodeForm.EstimateHours,
+                PositionX = _editingNode.PositionX,
+                PositionY = _editingNode.PositionY
+            };
+            var (node, err) = await NodeMapService.UpdateNodeAsync(updated);
+            if (err is not null) { _errorMsg = err; return; }
+            _successMsg = $"Task {node!.Key} updated.";
+        }
+        else
+        {
+            var baseline = await ScopeGuardData.GetLatestBaselineAsync(ProjectId);
+            if (baseline is not null && _project is not null && _pendingScopeWarning is null)
+            {
+                var settings = await ScopeGuardData.GetOrCreateSettingsAsync(ProjectId);
+                var whatIf = Calculator.WhatIf(_project, _nodes, baseline, settings, DateOnly.FromDateTime(DateTime.Today), _nodeForm.EstimateHours);
+                if (whatIf.RiskLevel >= RiskLevel.Warning)
+                {
+                    _pendingScopeWarning = $"Scope warning: adding {_nodeForm.EstimateHours}h would set risk to {whatIf.RiskLevel} ({whatIf.CreepPercent:F1}% creep). Click 'Confirm & Add' to proceed.";
+                    return;
+                }
+            }
+
+            var newNode = new TaskNode
+            {
+                ProjectId = ProjectId,
+                Title = _nodeForm.Title,
+                Description = _nodeForm.Description,
+                Category = _nodeForm.Category,
+                EstimateHours = _nodeForm.EstimateHours,
+                PositionX = (_nodes.Count % 4) * 260 + 40,
+                PositionY = (_nodes.Count / 4) * 160 + 40
+            };
+            var (node, err) = await NodeMapService.AddNodeAsync(newNode);
+            if (err is not null) { _errorMsg = err; return; }
+            _successMsg = $"Task {node!.Key} created.";
+        }
+        CancelEdit();
+        await LoadAsync();
+    }
+
+    private async Task ApplyStatusAsync()
+    {
+        _errorMsg = null;
+        var result = await StatusUpdater.SetStatusAsync(_selectedNode!.Id, _newStatus);
+        if (!result.Success) { _errorMsg = result.ErrorMessage; return; }
+        _successMsg = $"Status updated to {_newStatus}.";
+        await LoadAsync();
+        _selectedNode = _nodes.FirstOrDefault(n => n.Id == _selectedNode!.Id);
+    }
+
+    private async Task DeleteNodeAsync()
+    {
+        var err = await NodeMapService.DeleteNodeAsync(_selectedNode!.Id);
+        if (err is not null) { _errorMsg = err; return; }
+        _selectedNode = null;
+        await LoadAsync();
+    }
+
+    private async Task AddConnectionAsync()
+    {
+        _errorMsg = null;
+        var from = _nodes.FirstOrDefault(n => n.Key.Equals(_connectFromKey.Trim(), StringComparison.OrdinalIgnoreCase));
+        if (from is null) { _errorMsg = $"Task '{_connectFromKey}' not found."; return; }
+        var (_, err) = await NodeMapService.AddConnectionAsync(ProjectId, from.Id, _selectedNode!.Id);
+        if (err is not null) { _errorMsg = err; return; }
+        _connectFromKey = "";
+        _successMsg = "Connection added.";
+        await LoadAsync();
+        _selectedNode = _nodes.FirstOrDefault(n => n.Id == _selectedNode!.Id);
+    }
+
+    private async Task DeleteConnectionAsync(Guid connId)
+    {
+        await NodeMapService.DeleteConnectionAsync(connId, ProjectId);
+        await LoadAsync();
+        _selectedNode = _nodes.FirstOrDefault(n => n.Id == _selectedNode?.Id);
+    }
+
+    private async Task SeedSampleAsync()
+    {
+        await NodeMapService.SeedSamplePipelineAsync(ProjectId);
+        _successMsg = "Sample pipeline added!";
+        await LoadAsync();
+    }
+
+    private static string StatusClass(NodeTaskStatus s) => s switch
+    {
+        NodeTaskStatus.InProgress => "badge badge-inprogress",
+        NodeTaskStatus.Blocked => "badge badge-blocked",
+        NodeTaskStatus.Done => "badge badge-done",
+        _ => "badge badge-todo"
+    };
+}
