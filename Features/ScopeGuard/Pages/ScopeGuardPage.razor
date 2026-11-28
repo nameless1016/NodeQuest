@@ -1,6 +1,252 @@
-@page "/scopeguard"
+@page "/projects/{ProjectId:guid}/scopeguard"
+@using NodeQuest.Features.NodeMap.Services
+@using NodeQuest.Features.Projects.Services
+@using NodeQuest.Features.ScopeGuard.Services
+@using NodeQuest.Features.ScopeGuard.Models
 
-<PageTitle>Scope Guard - NodeQuest</PageTitle>
+@inject IProjectsService ProjectsService
+@inject INodeMapService NodeMapService
+@inject ScopeGuardDataService ScopeGuardData
+@inject ScopeGuardService Calculator
 
-<h1>Scope Guard</h1>
-<p>Evaluate task additions against deadline risks and flag feature creep early.</p>
+<PageTitle>Scope Guard — NodeQuest</PageTitle>
+
+@if (_loading) { <div class="loading">⏳ Loading scope data…</div> }
+else if (_project is null) { <p class="text-muted">Project not found.</p> }
+else
+{
+    <div class="page-header">
+        <div>
+            <h1 class="page-title">🛡️ Scope Guard</h1>
+            <p class="page-subtitle">@_project.Key — @_project.Name</p>
+        </div>
+        <div class="btn-row">
+            @if (_baseline is null)
+            {
+                <button class="btn btn-primary" @onclick="LockBaselineAsync" disabled="@_saving">
+                    @(_saving ? "Locking…" : "🔒 Lock Baseline")
+                </button>
+            }
+            else
+            {
+                <span class="text-muted text-sm">Baseline locked @_baseline.LockedAt.ToLocalTime().ToString("MMM d, yyyy")</span>
+                <button class="btn btn-secondary btn-sm" @onclick="LockBaselineAsync" disabled="@_saving">🔄 Re-lock Baseline</button>
+            }
+        </div>
+    </div>
+
+    @if (_successMsg is not null) { <div class="success-message">@_successMsg</div> }
+
+    @if (_assessment is not null)
+    {
+        <!-- Risk level header -->
+        <div class="card" style="border-color:@RiskColor(_assessment.RiskLevel)">
+            <div style="display:flex;align-items:center;gap:1rem">
+                <div style="font-size:2.5rem">@RiskEmoji(_assessment.RiskLevel)</div>
+                <div>
+                    <div style="font-size:1.3rem;font-weight:700;color:@RiskColor(_assessment.RiskLevel)">@_assessment.RiskLevel</div>
+                    <div class="text-muted text-sm">Overall project risk level</div>
+                </div>
+            </div>
+        </div>
+
+        <!-- Metrics cards -->
+        <div class="card-grid">
+            <div class="card">
+                <div class="card-title">Remaining Hours</div>
+                <div class="card-value">@_assessment.RemainingHours.ToString("F1")</div>
+            </div>
+            <div class="card">
+                <div class="card-title">Available Hours</div>
+                <div class="card-value">@_assessment.AvailableHours.ToString("F1")</div>
+            </div>
+            <div class="card">
+                <div class="card-title">Utilization</div>
+                <div class="card-value" style="color:@RiskColor(_assessment.RiskLevel)">
+                    @(_assessment.AvailableHours > 0 ? (_assessment.Utilization * 100).ToString("F0") + "%" : "∞")
+                </div>
+            </div>
+            <div class="card">
+                <div class="card-title">Scope Creep</div>
+                <div class="card-value" style="color:@(_assessment.CreepPercent > 10 ? "#f87171" : "#f4f4f5")">
+                    @(_assessment.HasBaseline ? _assessment.CreepPercent.ToString("F1") + "%" : "No baseline")
+                </div>
+            </div>
+            <div class="card">
+                <div class="card-title">Projected Finish</div>
+                <div class="card-value" style="font-size:1rem">@(_assessment.ProjectedFinishDate?.ToString("MMM d, yyyy") ?? "—")</div>
+            </div>
+            <div class="card">
+                <div class="card-title">Deadline</div>
+                <div class="card-value" style="font-size:1rem">@(_project.Deadline?.ToShortDateString() ?? "No deadline set")</div>
+            </div>
+        </div>
+
+        <!-- Utilization gauge -->
+        <div class="card">
+            <div class="card-title">Capacity Utilization</div>
+            <div class="gauge">
+                <div class="gauge-label">
+                    <span>0%</span>
+                    <span>@(_assessment.Utilization > 0 ? (_assessment.Utilization * 100).ToString("F0") + "%" : "0%")</span>
+                    <span>100%+</span>
+                </div>
+                <div class="gauge-bar">
+                    <div class="gauge-fill @GaugeClass(_assessment.RiskLevel)"
+                         style="width:@(Math.Min(_assessment.Utilization * 100, 100).ToString("F0"))%">
+                    </div>
+                </div>
+            </div>
+        </div>
+    }
+
+    @if (_assessment?.HasBaseline == true)
+    {
+        <!-- Creep task list -->
+        var creepTasks = _nodes.Where(n => !n.IsBaseline).ToList();
+        <div class="card">
+            <div class="card-title">Tasks Added After Baseline (@creepTasks.Count tasks, @creepTasks.Sum(n => n.EstimateHours).ToString("F1")h)</div>
+            @if (creepTasks.Count == 0)
+            {
+                <p class="text-muted text-sm">No tasks added after baseline. 🎉</p>
+            }
+            else
+            {
+                <table>
+                    <thead><tr><th>Key</th><th>Title</th><th>Category</th><th>Hours</th><th>Status</th></tr></thead>
+                    <tbody>
+                        @foreach (var n in creepTasks)
+                        {
+                            <tr>
+                                <td>@n.Key</td>
+                                <td>@n.Title</td>
+                                <td class="cat-@n.Category">@n.Category</td>
+                                <td>@n.EstimateHours h</td>
+                                <td><span class="badge @StatusClass(n.Status)">@n.Status</span></td>
+                            </tr>
+                        }
+                    </tbody>
+                </table>
+            }
+        </div>
+    }
+
+    <!-- What-if panel -->
+    <div class="card">
+        <div class="card-title">🔮 What-If Simulator</div>
+        <p class="text-sm text-muted">Enter hypothetical hours to see the projected impact before adding a task.</p>
+        <div style="display:flex;gap:0.75rem;align-items:flex-end;flex-wrap:wrap">
+            <div class="form-group" style="margin:0;flex:0 0 180px">
+                <label>Additional Hours</label>
+                <input type="number" @bind="_whatIfHours" min="0" step="0.5" class="w-full" />
+            </div>
+            <button class="btn btn-secondary btn-sm" @onclick="RunWhatIf">Simulate</button>
+        </div>
+        @if (_whatIf is not null)
+        {
+            <div style="margin-top:0.75rem;padding:0.75rem;background:#09090b;border-radius:6px;border:1px solid @RiskColor(_whatIf.RiskLevel)">
+                <div style="font-weight:600;color:@RiskColor(_whatIf.RiskLevel)">@_whatIf.RiskLevel Risk</div>
+                <div class="text-sm text-muted" style="margin-top:0.3rem">
+                    Utilization: @(_whatIf.AvailableHours > 0 ? (_whatIf.Utilization * 100).ToString("F0") + "%" : "∞") ·
+                    Creep: @_whatIf.CreepPercent.ToString("F1")% ·
+                    Remaining: @_whatIf.RemainingHours.ToString("F1")h
+                </div>
+            </div>
+        }
+    </div>
+
+    <!-- Settings -->
+    <div class="card" style="max-width:420px">
+        <div class="card-title">⚙️ Thresholds</div>
+        <div class="form-group">
+            <label>Warning Threshold % (creep)</label>
+            <input type="number" @bind="_settings.WarningThresholdPercent" min="1" max="100" class="w-full" />
+        </div>
+        <div class="form-group">
+            <label>Critical Threshold % (creep)</label>
+            <input type="number" @bind="_settings.CriticalThresholdPercent" min="1" max="100" class="w-full" />
+        </div>
+        <div class="form-group">
+            <label>Buffer % (capacity reduction)</label>
+            <input type="number" @bind="_settings.BufferPercent" min="0" max="50" class="w-full" />
+        </div>
+        <button class="btn btn-secondary btn-sm" @onclick="SaveSettingsAsync">Save Settings</button>
+    </div>
+}
+
+@code {
+    [Parameter] public Guid ProjectId { get; set; }
+    private Project? _project;
+    private List<TaskNode> _nodes = [];
+    private ScopeBaseline? _baseline;
+    private ScopeSettings _settings = new();
+    private ScopeRiskAssessment? _assessment;
+    private bool _loading = true, _saving;
+    private string? _successMsg;
+    private double _whatIfHours;
+    private ScopeRiskAssessment? _whatIf;
+
+    protected override async Task OnInitializedAsync() => await LoadAsync();
+
+    private async Task LoadAsync()
+    {
+        _project = await ProjectsService.GetByIdAsync(ProjectId);
+        _nodes = [..await NodeMapService.GetNodesAsync(ProjectId)];
+        _baseline = await ScopeGuardData.GetLatestBaselineAsync(ProjectId);
+        _settings = await ScopeGuardData.GetOrCreateSettingsAsync(ProjectId);
+        if (_project is not null)
+            _assessment = Calculator.Assess(_project, _nodes, _baseline, _settings, DateOnly.FromDateTime(DateTime.Today));
+        _loading = false;
+    }
+
+    private async Task LockBaselineAsync()
+    {
+        _saving = true;
+        _baseline = await ScopeGuardData.LockBaselineAsync(ProjectId);
+        _successMsg = $"Baseline locked: {_baseline.TaskCount} tasks, {_baseline.TotalBaselineHours}h.";
+        await LoadAsync();
+        _saving = false;
+    }
+
+    private void RunWhatIf()
+    {
+        if (_project is null) return;
+        _whatIf = Calculator.WhatIf(_project, _nodes, _baseline, _settings, DateOnly.FromDateTime(DateTime.Today), _whatIfHours);
+    }
+
+    private async Task SaveSettingsAsync()
+    {
+        await ScopeGuardData.SaveSettingsAsync(_settings);
+        _successMsg = "Settings saved.";
+        await LoadAsync();
+    }
+
+    private static string RiskColor(RiskLevel r) => r switch
+    {
+        RiskLevel.Critical => "#ef4444",
+        RiskLevel.Warning => "#f59e0b",
+        _ => "#22c55e"
+    };
+
+    private static string RiskEmoji(RiskLevel r) => r switch
+    {
+        RiskLevel.Critical => "🔴",
+        RiskLevel.Warning => "🟡",
+        _ => "🟢"
+    };
+
+    private static string GaugeClass(RiskLevel r) => r switch
+    {
+        RiskLevel.Critical => "gauge-critical",
+        RiskLevel.Warning => "gauge-warning",
+        _ => "gauge-healthy"
+    };
+
+    private static string StatusClass(NodeTaskStatus s) => s switch
+    {
+        NodeTaskStatus.InProgress => "badge badge-inprogress",
+        NodeTaskStatus.Blocked => "badge badge-blocked",
+        NodeTaskStatus.Done => "badge badge-done",
+        _ => "badge badge-todo"
+    };
+}

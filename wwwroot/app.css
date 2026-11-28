@@ -2,36 +2,183 @@ html, body {
     font-family: system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
     margin: 0;
     padding: 0;
+    background: #09090b;
+    color: #f4f4f5;
+    height: 100%;
 }
+
+a { color: #a78bfa; text-decoration: none; }
+a:hover { text-decoration: underline; }
 
 .page {
     display: flex;
     min-height: 100vh;
 }
 
+/* Sidebar */
 .sidebar {
-    width: 240px;
-    background-color: #18181b;
-    color: #f4f4f5;
-    padding: 1rem;
-    flex-shrink: 0;
+    width: 220px;
+    min-width: 220px;
+    background: #18181b;
+    border-right: 1px solid #27272a;
+    padding: 0;
+    display: flex;
+    flex-direction: column;
 }
 
-.sidebar a {
-    color: #d4d4d8;
-    text-decoration: none;
-    display: block;
-    padding: 0.5rem 0.75rem;
-    border-radius: 6px;
+.sidebar-brand {
+    padding: 1.25rem 1rem 0.75rem;
+    font-size: 1.1rem;
+    font-weight: 700;
+    color: #a78bfa;
+    letter-spacing: -0.01em;
 }
 
-.sidebar a:hover,
-.sidebar a.active {
-    background-color: #27272a;
-    color: #ffffff;
-}
+.sidebar-brand small { font-size: 0.65rem; color: #71717a; display: block; font-weight: 400; }
 
-.main-content {
-    flex: 1;
-    padding: 2rem;
+.sidebar-section { padding: 0.5rem 0 0.25rem; }
+.sidebar-section-label { font-size: 0.65rem; color: #52525b; padding: 0.25rem 1rem; text-transform: uppercase; letter-spacing: 0.08em; }
+
+.sidebar nav { flex: 1; }
+.sidebar-link {
+    display: flex; align-items: center; gap: 0.5rem;
+    padding: 0.45rem 1rem;
+    color: #a1a1aa;
+    font-size: 0.875rem;
+    border-radius: 0;
+    transition: background 0.1s, color 0.1s;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
 }
+.sidebar-link:hover { background: #27272a; color: #f4f4f5; text-decoration: none; }
+.sidebar-link.active { background: #3f3f46; color: #fff; font-weight: 500; }
+
+.sidebar-link .icon { font-size: 0.95rem; min-width: 1.1rem; }
+
+/* Risk badge in nav */
+.risk-badge { font-size: 0.65rem; padding: 0.1rem 0.4rem; border-radius: 999px; margin-left: auto; font-weight: 600; }
+.risk-healthy { background: #14532d; color: #4ade80; }
+.risk-warning { background: #78350f; color: #fbbf24; }
+.risk-critical { background: #7f1d1d; color: #f87171; }
+
+/* Main content */
+.main-content { flex: 1; padding: 2rem; overflow-y: auto; }
+
+/* Cards */
+.card { background: #18181b; border: 1px solid #27272a; border-radius: 10px; padding: 1.25rem; margin-bottom: 1rem; }
+.card-title { font-size: 0.75rem; color: #71717a; text-transform: uppercase; letter-spacing: 0.06em; margin-bottom: 0.4rem; }
+.card-value { font-size: 1.75rem; font-weight: 700; }
+.card-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(180px, 1fr)); gap: 1rem; margin-bottom: 1.5rem; }
+
+/* Badges */
+.badge { display: inline-block; padding: 0.15rem 0.5rem; border-radius: 999px; font-size: 0.72rem; font-weight: 600; }
+.badge-todo { background: #27272a; color: #a1a1aa; }
+.badge-inprogress { background: #1e3a5f; color: #60a5fa; }
+.badge-blocked { background: #450a0a; color: #f87171; }
+.badge-done { background: #14532d; color: #4ade80; }
+
+/* Tables */
+table { width: 100%; border-collapse: collapse; }
+th { text-align: left; font-size: 0.72rem; color: #71717a; text-transform: uppercase; letter-spacing: 0.06em; padding: 0.5rem 0.75rem; border-bottom: 1px solid #27272a; }
+td { padding: 0.6rem 0.75rem; border-bottom: 1px solid #18181b; font-size: 0.875rem; }
+tr:hover td { background: #18181b; }
+
+/* Forms */
+.form-group { margin-bottom: 1rem; }
+label { display: block; font-size: 0.8rem; color: #a1a1aa; margin-bottom: 0.3rem; }
+input[type=text], input[type=number], input[type=date], textarea, select {
+    width: 100%; padding: 0.5rem 0.75rem; background: #09090b;
+    border: 1px solid #3f3f46; border-radius: 6px; color: #f4f4f5;
+    font-size: 0.875rem; box-sizing: border-box;
+    transition: border-color 0.15s;
+}
+input:focus, textarea:focus, select:focus { outline: none; border-color: #7c3aed; }
+.validation-message { color: #f87171; font-size: 0.75rem; margin-top: 0.25rem; }
+.error-message { color: #f87171; background: #450a0a; border: 1px solid #7f1d1d; border-radius: 6px; padding: 0.6rem 0.9rem; margin-bottom: 1rem; font-size: 0.875rem; }
+.success-message { color: #4ade80; background: #14532d33; border: 1px solid #15803d; border-radius: 6px; padding: 0.6rem 0.9rem; margin-bottom: 1rem; font-size: 0.875rem; }
+
+/* Buttons */
+.btn { display: inline-flex; align-items: center; gap: 0.4rem; padding: 0.45rem 1rem; border-radius: 6px; font-size: 0.875rem; font-weight: 500; cursor: pointer; border: none; transition: background 0.15s, opacity 0.15s; }
+.btn:disabled { opacity: 0.5; cursor: not-allowed; }
+.btn-primary { background: #7c3aed; color: #fff; }
+.btn-primary:hover:not(:disabled) { background: #6d28d9; }
+.btn-secondary { background: #27272a; color: #d4d4d8; }
+.btn-secondary:hover:not(:disabled) { background: #3f3f46; }
+.btn-danger { background: #7f1d1d; color: #fca5a5; }
+.btn-danger:hover:not(:disabled) { background: #991b1b; }
+.btn-sm { padding: 0.3rem 0.65rem; font-size: 0.8rem; }
+.btn-row { display: flex; gap: 0.5rem; align-items: center; flex-wrap: wrap; }
+
+/* Page header */
+.page-header { display: flex; align-items: center; justify-content: space-between; margin-bottom: 1.5rem; }
+.page-title { font-size: 1.5rem; font-weight: 700; margin: 0; }
+.page-subtitle { font-size: 0.875rem; color: #71717a; margin-top: 0.25rem; }
+
+/* Empty state */
+.empty-state { text-align: center; padding: 3rem 1rem; color: #52525b; }
+.empty-state .icon { font-size: 3rem; margin-bottom: 0.75rem; }
+
+/* Gauge/progress */
+.gauge { margin: 0.5rem 0; }
+.gauge-label { display: flex; justify-content: space-between; font-size: 0.8rem; margin-bottom: 0.3rem; }
+.gauge-bar { height: 8px; background: #27272a; border-radius: 4px; overflow: hidden; }
+.gauge-fill { height: 100%; border-radius: 4px; transition: width 0.4s; }
+.gauge-healthy { background: #22c55e; }
+.gauge-warning { background: #f59e0b; }
+.gauge-critical { background: #ef4444; }
+
+/* Node map canvas area */
+.nodemap-container { display: flex; height: calc(100vh - 7rem); gap: 1rem; }
+.nodemap-canvas { flex: 1; background: #09090b; border: 1px solid #27272a; border-radius: 10px; overflow: hidden; position: relative; }
+.nodemap-panel { width: 300px; background: #18181b; border: 1px solid #27272a; border-radius: 10px; padding: 1rem; overflow-y: auto; display: flex; flex-direction: column; gap: 0.75rem; }
+
+/* Loading */
+.loading { display: flex; align-items: center; gap: 0.5rem; color: #71717a; padding: 1rem; }
+
+/* Misc */
+.text-muted { color: #71717a; }
+.text-sm { font-size: 0.8rem; }
+.mt-1 { margin-top: 0.5rem; }
+.mb-1 { margin-bottom: 0.5rem; }
+.flex { display: flex; }
+.gap-1 { gap: 0.5rem; }
+.items-center { align-items: center; }
+.ml-auto { margin-left: auto; }
+.w-full { width: 100%; }
+hr { border: none; border-top: 1px solid #27272a; margin: 1rem 0; }
+
+/* Category colors */
+.cat-Design { color: #c084fc; }
+.cat-Modeling { color: #60a5fa; }
+.cat-Rigging { color: #34d399; }
+.cat-Animation { color: #f472b6; }
+.cat-Audio { color: #fb923c; }
+.cat-Programming { color: #facc15; }
+.cat-EngineImport { color: #38bdf8; }
+.cat-QA { color: #a78bfa; }
+.cat-Other { color: #71717a; }
+
+/* Diagram nodes */
+.diagram-node {
+    background: #18181b;
+    border: 2px solid #3f3f46;
+    border-radius: 10px;
+    padding: 0.6rem 0.75rem;
+    min-width: 160px;
+    max-width: 220px;
+    cursor: pointer;
+    user-select: none;
+    box-shadow: 0 2px 8px rgba(0,0,0,0.5);
+    transition: border-color 0.15s;
+}
+.diagram-node:hover { border-color: #7c3aed; }
+.diagram-node.status-Todo { border-color: #3f3f46; }
+.diagram-node.status-InProgress { border-color: #3b82f6; }
+.diagram-node.status-Blocked { border-color: #ef4444; }
+.diagram-node.status-Done { border-color: #22c55e; opacity: 0.7; }
+.diagram-node.critical-path { box-shadow: 0 0 0 2px #f59e0b, 0 2px 8px rgba(0,0,0,0.5); }
+.diagram-node.selected { box-shadow: 0 0 0 2px #7c3aed, 0 2px 8px rgba(0,0,0,0.5); }
+.node-key { font-size: 0.65rem; color: #71717a; }
+.node-title { font-size: 0.8rem; font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.node-meta { font-size: 0.65rem; color: #a1a1aa; display: flex; gap: 0.5rem; margin-top: 0.25rem; }

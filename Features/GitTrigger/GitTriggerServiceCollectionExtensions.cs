@@ -5,9 +5,10 @@ namespace NodeQuest.Features.GitTrigger;
 
 public static class GitTriggerServiceCollectionExtensions
 {
-    public static IServiceCollection AddGitTriggerFeature(this IServiceCollection services)
+    public static IServiceCollection AddGitTriggerFeature(this IServiceCollection services, IConfiguration configuration)
     {
-        services.AddScoped<IGitTriggerService, GitTriggerService>();
+        services.AddSingleton<CommitTagParser>();
+        services.AddScoped<GitTriggerService>();
         return services;
     }
 }

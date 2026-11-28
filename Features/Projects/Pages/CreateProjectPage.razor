@@ -1,0 +1,82 @@
+@page "/projects/create"
+@using NodeQuest.Features.Projects.Services
+
+@inject IProjectsService ProjectsService
+@inject NavigationManager Nav
+
+<PageTitle>Create Project — NodeQuest</PageTitle>
+
+<div class="page-header">
+    <div>
+        <h1 class="page-title">New Project</h1>
+        <p class="page-subtitle">Set up a new game project</p>
+    </div>
+</div>
+
+@if (_error is not null)
+{
+    <div class="error-message">⚠️ @_error</div>
+}
+
+<div class="card" style="max-width:520px">
+    <EditForm Model="_model" OnValidSubmit="SubmitAsync">
+        <DataAnnotationsValidator />
+
+        <div class="form-group">
+            <label>Project Name</label>
+            <InputText @bind-Value="_model.Name" class="w-full" placeholder="My Indie Game" />
+            <ValidationMessage For="() => _model.Name" class="validation-message" />
+        </div>
+
+        <div class="form-group">
+            <label>Project Key <span class="text-muted text-sm">(2–5 uppercase letters, e.g. NQ)</span></label>
+            <InputText @bind-Value="_model.Key" class="w-full" placeholder="NQ" style="text-transform:uppercase" />
+            <ValidationMessage For="() => _model.Key" class="validation-message" />
+        </div>
+
+        <div class="form-group">
+            <label>Description</label>
+            <InputTextArea @bind-Value="_model.Description" class="w-full" rows="3" placeholder="Short description…" />
+        </div>
+
+        <div class="form-group">
+            <label>Deadline (optional)</label>
+            <InputDate @bind-Value="_deadline" class="w-full" />
+        </div>
+
+        <div class="form-group">
+            <label>Team Size</label>
+            <InputNumber @bind-Value="_model.TeamSize" class="w-full" min="1" max="100" />
+        </div>
+
+        <div class="form-group">
+            <label>Hours per Member per Week</label>
+            <InputNumber @bind-Value="_model.HoursPerMemberPerWeek" class="w-full" min="1" max="80" step="0.5" />
+        </div>
+
+        <div class="btn-row">
+            <button type="submit" class="btn btn-primary" disabled="@_saving">@(_saving ? "Creating…" : "Create Project")</button>
+            <a href="/" class="btn btn-secondary">Cancel</a>
+        </div>
+    </EditForm>
+</div>
+
+@code {
+    private Project _model = new() { TeamSize = 3, HoursPerMemberPerWeek = 20 };
+    private DateTime? _deadline;
+    private string? _error;
+    private bool _saving;
+
+    private async Task SubmitAsync()
+    {
+        _saving = true;
+        _error = null;
+        if (_deadline.HasValue)
+            _model.Deadline = DateOnly.FromDateTime(_deadline.Value);
+
+        var (project, error) = await ProjectsService.CreateAsync(_model);
+        _saving = false;
+        if (error is not null) { _error = error; return; }
+        Nav.NavigateTo($"/projects/{project!.Id}");
+    }
+}

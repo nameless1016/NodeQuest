@@ -1,6 +1,137 @@
 @page "/"
+@using NodeQuest.Features.NodeMap.Services
+@using NodeQuest.Features.Projects.Services
+@using NodeQuest.Features.ScopeGuard.Services
 
-<PageTitle>Projects - NodeQuest</PageTitle>
+@inject IProjectsService ProjectsService
+@inject INodeMapService NodeMapService
+@inject ScopeGuardDataService ScopeGuardData
+@inject NavigationManager Nav
 
-<h1>Projects</h1>
-<p>Create, list, and open game projects.</p>
+<PageTitle>Projects — NodeQuest</PageTitle>
+
+<div class="page-header">
+    <div>
+        <h1 class="page-title">Projects</h1>
+        <p class="page-subtitle">Your indie game projects</p>
+    </div>
+    <div class="btn-row">
+        <button class="btn btn-secondary" @onclick="SeedDemoAsync" disabled="@_seeding">
+            @(_seeding ? "Seeding…" : "✨ Seed Demo Project")
+        </button>
+        <a href="/projects/create" class="btn btn-primary">➕ New Project</a>
+    </div>
+</div>
+
+@if (_error is not null)
+{
+    <div class="error-message">⚠️ @_error</div>
+}
+
+@if (_loading)
+{
+    <div class="loading">⏳ Loading projects…</div>
+}
+else if (_projects.Count == 0)
+{
+    <div class="empty-state">
+        <div class="icon">🎮</div>
+        <p>No projects yet. Create your first one or seed a demo project!</p>
+        <div class="btn-row" style="justify-content:center">
+            <button class="btn btn-secondary" @onclick="SeedDemoAsync" disabled="@_seeding">✨ Seed Demo Project</button>
+            <a href="/projects/create" class="btn btn-primary">Create Project</a>
+        </div>
+    </div>
+}
+else
+{
+    <table>
+        <thead>
+            <tr>
+                <th>Key</th>
+                <th>Name</th>
+                <th>Team</th>
+                <th>Deadline</th>
+                <th>Created</th>
+                <th></th>
+            </tr>
+        </thead>
+        <tbody>
+            @foreach (var p in _projects)
+            {
+                <tr>
+                    <td><span class="badge badge-todo">@p.Key</span></td>
+                    <td><a href="/projects/@p.Id">@p.Name</a></td>
+                    <td>@p.TeamSize members</td>
+                    <td>@(p.Deadline?.ToShortDateString() ?? "—")</td>
+                    <td class="text-muted text-sm">@p.CreatedAt.ToLocalTime().ToShortDateString()</td>
+                    <td>
+                        <div class="btn-row">
+                            <a href="/projects/@p.Id" class="btn btn-sm btn-secondary">Dashboard</a>
+                            <a href="/projects/@p.Id/nodemap" class="btn btn-sm btn-secondary">🔗</a>
+                            <a href="/projects/@p.Id/edit" class="btn btn-sm btn-secondary">✏️</a>
+                            <button class="btn btn-sm btn-danger" @onclick="() => DeleteAsync(p.Id)">🗑️</button>
+                        </div>
+                    </td>
+                </tr>
+            }
+        </tbody>
+    </table>
+}
+
+@code {
+    private List<Project> _projects = [];
+    private bool _loading = true;
+    private bool _seeding;
+    private string? _error;
+
+    protected override async Task OnInitializedAsync()
+    {
+        _projects = [..await ProjectsService.GetProjectsAsync()];
+        _loading = false;
+    }
+
+    private async Task SeedDemoAsync()
+    {
+        _seeding = true;
+        _error = null;
+
+        var key = "DEMO";
+        var suffix = 0;
+        while (_projects.Any(p => p.Key == key))
+        {
+            suffix++;
+            key = $"DM{suffix}";
+            if (key.Length > 5) key = $"D{suffix}";
+        }
+
+        var demo = new Project
+        {
+            Name = "Starlight Cavern (Demo)",
+            Key = key,
+            Description = "2D/3D action-platformer vertical slice demo project.",
+            Deadline = DateOnly.FromDateTime(DateTime.Today.AddDays(30)),
+            TeamSize = 3,
+            HoursPerMemberPerWeek = 25
+        };
+
+        var (created, err) = await ProjectsService.CreateAsync(demo);
+        if (err is not null || created is null)
+        {
+            _error = err ?? "Failed to create demo project.";
+            _seeding = false;
+            return;
+        }
+
+        await NodeMapService.SeedSamplePipelineAsync(created.Id);
+        await ScopeGuardData.LockBaselineAsync(created.Id);
+        _seeding = false;
+        Nav.NavigateTo($"/projects/{created.Id}", forceLoad: true);
+    }
+
+    private async Task DeleteAsync(Guid id)
+    {
+        await ProjectsService.DeleteAsync(id);
+        _projects = [..await ProjectsService.GetProjectsAsync()];
+    }
+}

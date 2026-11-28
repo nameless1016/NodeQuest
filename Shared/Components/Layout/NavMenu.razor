@@ -1,7 +1,78 @@
-<nav>
-    <h2>NodeQuest</h2>
-    <NavLink href="" Match="NavLinkMatch.All">Projects</NavLink>
-    <NavLink href="nodemap">Node Map</NavLink>
-    <NavLink href="scopeguard">Scope Guard</NavLink>
-    <NavLink href="gittrigger">Git Trigger</NavLink>
+@using NodeQuest.Features.NodeMap.Services
+@using NodeQuest.Features.Projects.Services
+@using NodeQuest.Features.ScopeGuard.Models
+@using NodeQuest.Features.ScopeGuard.Services
+
+@inject IProjectsService Projects
+@inject INodeMapService NodeMapService
+@inject ScopeGuardDataService ScopeGuardData
+@inject ScopeGuardService Calculator
+
+<nav class="sidebar">
+    <div class="sidebar-brand">
+        NodeQuest
+        <small>indie game PM tool</small>
+    </div>
+
+    <div class="sidebar-section">
+        <div class="sidebar-section-label">Projects</div>
+        <NavLink class="sidebar-link" href="" Match="NavLinkMatch.All" ActiveClass="active">
+            <span class="icon">🗂️</span> All Projects
+        </NavLink>
+        <NavLink class="sidebar-link" href="projects/create" ActiveClass="active">
+            <span class="icon">➕</span> New Project
+        </NavLink>
+    </div>
+
+    @if (_currentProject is not null)
+    {
+        <div class="sidebar-section">
+            <div class="sidebar-section-label">Current Project</div>
+            <NavLink class="sidebar-link" href="@($"projects/{_currentProject.Id}")" Match="NavLinkMatch.All" ActiveClass="active">
+                <span class="icon">📊</span> @_currentProject.Key — @_currentProject.Name
+            </NavLink>
+            <NavLink class="sidebar-link" href="@($"projects/{_currentProject.Id}/nodemap")" ActiveClass="active">
+                <span class="icon">🔗</span> Node Map
+            </NavLink>
+            <NavLink class="sidebar-link" href="@($"projects/{_currentProject.Id}/scopeguard")" ActiveClass="active">
+                <span class="icon">🛡️</span> Scope Guard
+                @if (_currentRisk is not null)
+                {
+                    <span class="risk-badge @RiskClass(_currentRisk.Value)">@_currentRisk</span>
+                }
+            </NavLink>
+            <NavLink class="sidebar-link" href="@($"projects/{_currentProject.Id}/gittrigger")" ActiveClass="active">
+                <span class="icon">⚡</span> Git Trigger
+            </NavLink>
+        </div>
+    }
 </nav>
+
+@code {
+    private Project? _currentProject;
+    private RiskLevel? _currentRisk;
+
+    protected override async Task OnInitializedAsync()
+    {
+        var list = await Projects.GetProjectsAsync();
+        _currentProject = list.FirstOrDefault();
+        if (_currentProject is not null)
+        {
+            var nodes = await NodeMapService.GetNodesAsync(_currentProject.Id);
+            var baseline = await ScopeGuardData.GetLatestBaselineAsync(_currentProject.Id);
+            if (baseline is not null)
+            {
+                var settings = await ScopeGuardData.GetOrCreateSettingsAsync(_currentProject.Id);
+                var assessment = Calculator.Assess(_currentProject, nodes, baseline, settings, DateOnly.FromDateTime(DateTime.Today));
+                _currentRisk = assessment.RiskLevel;
+            }
+        }
+    }
+
+    private static string RiskClass(RiskLevel risk) => risk switch
+    {
+        RiskLevel.Critical => "risk-critical",
+        RiskLevel.Warning => "risk-warning",
+        _ => "risk-healthy"
+    };
+}

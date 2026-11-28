@@ -1,0 +1,102 @@
+@page "/projects/{Id:guid}"
+@using NodeQuest.Features.Projects.Services
+@using NodeQuest.Features.NodeMap.Services
+@using NodeQuest.Features.ScopeGuard.Services
+@using NodeQuest.Features.ScopeGuard.Models
+
+@inject IProjectsService ProjectsService
+@inject INodeMapService NodeMapService
+@inject ScopeGuardDataService ScopeGuardData
+@inject ScopeGuardService Calculator
+
+<PageTitle>Dashboard — NodeQuest</PageTitle>
+
+@if (_loading)
+{
+    <div class="loading">⏳ Loading dashboard…</div>
+}
+else if (_project is null)
+{
+    <p class="text-muted">Project not found.</p>
+}
+else
+{
+    <div class="page-header">
+        <div>
+            <h1 class="page-title">@_project.Name</h1>
+            <p class="page-subtitle">@_project.Key · @_project.Description</p>
+        </div>
+        <div class="btn-row">
+            <a href="/projects/@Id/edit" class="btn btn-secondary btn-sm">✏️ Edit</a>
+            <a href="/projects/@Id/nodemap" class="btn btn-primary btn-sm">🔗 Node Map</a>
+        </div>
+    </div>
+
+    <!-- Summary cards -->
+    <div class="card-grid">
+        <div class="card">
+            <div class="card-title">Total Tasks</div>
+            <div class="card-value">@_nodes.Count</div>
+        </div>
+        <div class="card">
+            <div class="card-title">Done</div>
+            <div class="card-value" style="color:#4ade80">@_nodes.Count(n => n.Status == NodeTaskStatus.Done)</div>
+        </div>
+        <div class="card">
+            <div class="card-title">Blocked</div>
+            <div class="card-value" style="color:#f87171">@_nodes.Count(n => n.Status == NodeTaskStatus.Blocked)</div>
+        </div>
+        <div class="card">
+            <div class="card-title">In Progress</div>
+            <div class="card-value" style="color:#60a5fa">@_nodes.Count(n => n.Status == NodeTaskStatus.InProgress)</div>
+        </div>
+        <div class="card">
+            <div class="card-title">Scope Risk</div>
+            <div class="card-value">
+                @if (_assessment is not null)
+                {
+                    <span class="badge @RiskClass(_assessment.RiskLevel)">@_assessment.RiskLevel</span>
+                }
+                else { <span class="text-muted text-sm">No baseline</span> }
+            </div>
+        </div>
+        <div class="card">
+            <div class="card-title">Deadline</div>
+            <div class="card-value" style="font-size:1.1rem">@(_project.Deadline?.ToShortDateString() ?? "—")</div>
+        </div>
+    </div>
+
+    <div class="btn-row">
+        <a href="/projects/@Id/nodemap" class="btn btn-secondary">🔗 Node Map</a>
+        <a href="/projects/@Id/scopeguard" class="btn btn-secondary">🛡️ Scope Guard</a>
+        <a href="/projects/@Id/gittrigger" class="btn btn-secondary">⚡ Git Trigger</a>
+    </div>
+}
+
+@code {
+    [Parameter] public Guid Id { get; set; }
+    private Project? _project;
+    private List<TaskNode> _nodes = [];
+    private ScopeRiskAssessment? _assessment;
+    private bool _loading = true;
+
+    protected override async Task OnInitializedAsync()
+    {
+        _project = await ProjectsService.GetByIdAsync(Id);
+        if (_project is not null)
+        {
+            _nodes = [..await NodeMapService.GetNodesAsync(Id)];
+            var baseline = await ScopeGuardData.GetLatestBaselineAsync(Id);
+            var settings = await ScopeGuardData.GetOrCreateSettingsAsync(Id);
+            _assessment = Calculator.Assess(_project, _nodes, baseline, settings, DateOnly.FromDateTime(DateTime.Today));
+        }
+        _loading = false;
+    }
+
+    private static string RiskClass(RiskLevel r) => r switch
+    {
+        RiskLevel.Critical => "badge badge-blocked",
+        RiskLevel.Warning => "badge" ,
+        _ => "badge badge-done"
+    };
+}

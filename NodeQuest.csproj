@@ -6,7 +6,21 @@
     <ImplicitUsings>enable</ImplicitUsings>
   </PropertyGroup>
 
+  <!-- Exclude the test project subfolder from this project's compilation -->
   <ItemGroup>
+    <Compile Remove="NodeQuest.Tests\**" />
+    <Content Remove="NodeQuest.Tests\**" />
+    <EmbeddedResource Remove="NodeQuest.Tests\**" />
+    <None Remove="NodeQuest.Tests\**" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <PackageReference Include="Microsoft.AspNetCore.Diagnostics.EntityFrameworkCore" Version="8.0.11" />
+    <PackageReference Include="Microsoft.EntityFrameworkCore.Design" Version="8.0.11">
+      <IncludeAssets>runtime; build; native; contentfiles; analyzers; buildtransitive</IncludeAssets>
+      <PrivateAssets>all</PrivateAssets>
+    </PackageReference>
+    <PackageReference Include="Microsoft.EntityFrameworkCore.Sqlite" Version="8.0.11" />
     <PackageReference Include="Z.Blazor.Diagrams" Version="3.0.5" />
   </ItemGroup>
 
