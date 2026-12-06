@@ -112,19 +112,20 @@ else
 
     <!-- Event log -->
     <div class="card">
-        <div class="card-title">📋 Commit Event History</div>
+        <div class="card-title">⚔️ Combat Log (Commit Event History)</div>
         @if (_events.Count == 0)
         {
-            <p class="text-muted text-sm">No commit events yet.</p>
+            <p class="text-muted text-sm">No combat log entries yet.</p>
         }
         else
         {
             @foreach (var evt in _events)
             {
                 var actions = GetActions(evt);
-                <div style="border-bottom:1px solid #27272a;padding:0.6rem 0">
+                var shortSha = evt.Sha[..Math.Min(7, evt.Sha.Length)];
+                <div style="border-bottom:1px solid #2A3154;padding:0.6rem 0">
                     <div style="display:flex;justify-content:space-between;align-items:center">
-                        <code style="font-size:0.8rem;color:#a78bfa">@evt.Sha[..Math.Min(7, evt.Sha.Length)]</code>
+                        <code style="font-size:0.8rem;color:#38BDF8">@shortSha</code>
                         <span class="text-muted text-sm">@evt.Author · @evt.ReceivedAt.ToLocalTime().ToString("MMM d HH:mm")</span>
                     </div>
                     <div class="text-sm" style="margin-top:0.25rem">@evt.Message</div>
@@ -134,7 +135,7 @@ else
                             @foreach (var a in actions)
                             {
                                 <span class="badge @(a.Applied ? "badge-done" : "badge-blocked")" title="@a.Reason">
-                                    @a.TaskKey → @a.IntendedStatus @(a.Applied ? "✓" : "✗")
+                                    @FormatCombatAction(a, shortSha)
                                 </span>
                             }
                         </div>
@@ -204,5 +205,18 @@ else
     {
         try { return System.Text.Json.JsonSerializer.Deserialize<System.Collections.Generic.List<AppliedAction>>(evt.AppliedActionsJson) ?? new(); }
         catch { return new(); }
+    }
+
+    private static string FormatCombatAction(AppliedAction a, string shortSha)
+    {
+        if (!a.Applied)
+            return $"🔒 Quest blocked: {a.TaskKey} ({a.Reason ?? "skipped"})";
+
+        return a.IntendedStatus switch
+        {
+            "Done" => $"✅ Quest cleared: {a.TaskKey} by commit {shortSha}",
+            "InProgress" => $"⚔️ Quest active: {a.TaskKey} by commit {shortSha}",
+            _ => $"✨ Quest reopened: {a.TaskKey} by commit {shortSha}"
+        };
     }
 }

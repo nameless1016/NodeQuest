@@ -1,20 +1,49 @@
 @using Blazor.Diagrams.Components.Renderers
+@using NodeQuest.Features.NodeMap.Models
 @using NodeQuest.Shared.Models
 
 <div class="diagram-node status-@Node.Task.Status @(Node.IsOnCriticalPath ? "critical-path" : "") @(Node.Selected ? "selected" : "")">
     <PortRenderer Port="Node.InputPort" />
-    <div class="node-key">@Node.Task.Key</div>
-    <div class="node-title">@Node.Task.Title</div>
+    <div class="node-header">
+        <span class="node-key">@CategoryIcon(Node.Task.Category) @Node.Task.Key</span>
+        <span class="node-xp">@Node.Task.EstimateHours h XP</span>
+    </div>
+    <div class="node-title" title="@Node.Task.Title">@Node.Task.Title</div>
     <div class="node-meta">
         <span class="cat-@Node.Task.Category">@Node.Task.Category</span>
-        <span>@Node.Task.EstimateHours h</span>
-        <span class="badge @StatusClass(Node.Task.Status)">@Node.Task.Status</span>
+        <span class="badge @StatusClass(Node.Task.Status)">@StatusLabel(Node.Task.Status)</span>
     </div>
+    @if (Node.Task.Status == NodeTaskStatus.Blocked && Node.BlockingKeys.Count > 0)
+    {
+        <div class="node-locked-reason">🔒 Locked · Blocked by @string.Join(", ", Node.BlockingKeys)</div>
+    }
     <PortRenderer Port="Node.OutputPort" />
 </div>
 
 @code {
     [Parameter] public TaskDiagramNodeModel Node { get; set; } = default!;
+
+    private static string CategoryIcon(TaskCategory cat) => cat switch
+    {
+        TaskCategory.Design => "🎨",
+        TaskCategory.Modeling => "🧊",
+        TaskCategory.Rigging => "🦴",
+        TaskCategory.Animation => "🎞️",
+        TaskCategory.Audio => "🔊",
+        TaskCategory.Programming => "💻",
+        TaskCategory.EngineImport => "⚙️",
+        TaskCategory.QA => "🧪",
+        _ => "📌"
+    };
+
+    private static string StatusLabel(NodeTaskStatus s) => s switch
+    {
+        NodeTaskStatus.Todo => "✨ Todo",
+        NodeTaskStatus.InProgress => "⚔️ InProgress",
+        NodeTaskStatus.Blocked => "🔒 Blocked",
+        NodeTaskStatus.Done => "✅ Done",
+        _ => s.ToString()
+    };
 
     private static string StatusClass(NodeTaskStatus s) => s switch
     {

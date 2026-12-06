@@ -29,7 +29,7 @@ else
         </div>
         <div class="btn-row">
             <label style="font-size:0.8rem;display:flex;align-items:center;gap:0.4rem;cursor:pointer">
-                <input type="checkbox" checked="@_showCriticalPath" @onchange="ToggleCriticalPath" /> Show Critical Path
+                <input type="checkbox" checked="@_showCriticalPath" @onchange="ToggleCriticalPath" /> Main Quest (Critical Path)
             </label>
             <button class="btn btn-sm btn-secondary" @onclick="SeedSampleAsync">🎮 Sample Pipeline</button>
             <button class="btn btn-sm btn-primary" @onclick="StartAddNode">➕ Add Task</button>
@@ -220,7 +220,8 @@ else
             foreach (var node in _nodes)
             {
                 var isCrit = _showCriticalPath && _criticalPath.Contains(node.Id);
-                var model = new TaskDiagramNodeModel(node, isCrit);
+                var blockingKeys = DependencyService.GetBlockingKeys(node.Id, _connections, _nodes);
+                var model = new TaskDiagramNodeModel(node, isCrit, blockingKeys);
                 model.Moved += OnNodeMoved;
                 _diagramNodes[node.Id] = model;
                 _diagram.Nodes.Add(model);
@@ -232,12 +233,20 @@ else
                     !_diagramNodes.TryGetValue(conn.ToNodeId, out var toModel))
                     continue;
 
+                var isMainQuest = _showCriticalPath && _criticalPath.Contains(conn.FromNodeId) && _criticalPath.Contains(conn.ToNodeId);
+                var linkColor = isMainQuest
+                    ? "#FACC15"
+                    : fromModel.Task.Status == NodeTaskStatus.Done
+                        ? "#22C55E"
+                        : toModel.Task.Status == NodeTaskStatus.Blocked
+                            ? "#64748B"
+                            : "#38BDF8";
+
                 var link = new LinkModel(fromModel.OutputPort, toModel.InputPort)
                 {
                     TargetMarker = LinkMarker.Arrow,
-                    Color = _showCriticalPath && _criticalPath.Contains(conn.FromNodeId) && _criticalPath.Contains(conn.ToNodeId)
-                        ? "#f59e0b"
-                        : "#52525b"
+                    Color = linkColor,
+                    Width = isMainQuest ? 4 : fromModel.Task.Status == NodeTaskStatus.Done ? 2.5 : 2
                 };
                 _linkToConn[link.Id] = conn.Id;
                 _diagram.Links.Add(link);

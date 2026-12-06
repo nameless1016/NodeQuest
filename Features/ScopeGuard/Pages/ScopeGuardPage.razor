@@ -68,7 +68,7 @@ else
             </div>
             <div class="card">
                 <div class="card-title">Scope Creep</div>
-                <div class="card-value" style="color:@(_assessment.CreepPercent > 10 ? "#f87171" : "#f4f4f5")">
+                <div class="card-value" style="color:@(_assessment.CreepPercent > 10 ? "#EF4444" : "#F1F5F9")">
                     @(_assessment.HasBaseline ? _assessment.CreepPercent.ToString("F1") + "%" : "No baseline")
                 </div>
             </div>
@@ -82,14 +82,14 @@ else
             </div>
         </div>
 
-        <!-- Utilization gauge -->
+        <!-- Boss-style capacity health bar -->
         <div class="card">
-            <div class="card-title">Capacity Utilization</div>
+            <div class="card-title">🛡️ Capacity Health Bar (Utilization)</div>
             <div class="gauge">
                 <div class="gauge-label">
                     <span>0%</span>
-                    <span>@(_assessment.Utilization > 0 ? (_assessment.Utilization * 100).ToString("F0") + "%" : "0%")</span>
-                    <span>100%+</span>
+                    <span>@(_assessment.Utilization > 0 ? (_assessment.Utilization * 100).ToString("F0") + "%" : "0%") Used</span>
+                    <span>100% Cap</span>
                 </div>
                 <div class="gauge-bar">
                     <div class="gauge-fill @GaugeClass(_assessment.RiskLevel)"
@@ -223,9 +223,9 @@ else
 
     private static string RiskColor(RiskLevel r) => r switch
     {
-        RiskLevel.Critical => "#ef4444",
-        RiskLevel.Warning => "#f59e0b",
-        _ => "#22c55e"
+        RiskLevel.Critical => "#EF4444",
+        RiskLevel.Warning => "#F59E0B",
+        _ => "#22C55E"
     };
 
     private static string RiskEmoji(RiskLevel r) => r switch
