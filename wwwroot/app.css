@@ -226,7 +226,7 @@ a:hover { text-decoration: underline; }
 .card-value { font-size: 1.75rem; font-weight: 700; }
 .card-grid {
     display: grid;
-    grid-template-columns: repeat(auto-fill, minmax(190px, 1fr));
+    grid-template-columns: repeat(3, minmax(0, 1fr));
     gap: var(--space-4);
     margin-bottom: var(--space-5);
 }
@@ -437,4 +437,31 @@ hr { border: none; border-top: 1px solid var(--border-subtle); margin: var(--spa
     .gauge-fill {
         transition: none;
     }
+}
+
+/* Responsive layout */
+@media (max-width: 900px) {
+    .card-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+}
+
+@media (max-width: 720px) {
+    .page { flex-direction: column; }
+    .sidebar {
+        width: 100%;
+        min-width: 0;
+        flex-direction: row;
+        flex-wrap: wrap;
+        align-items: center;
+        gap: var(--space-2) var(--space-4);
+        padding: var(--space-2) var(--space-3);
+    }
+    .sidebar-brand { padding: var(--space-1) var(--space-2); }
+    .sidebar-section { flex-direction: row; flex-wrap: wrap; align-items: center; }
+    .sidebar-section-label, .sidebar-divider { display: none; }
+    .main-content { padding: var(--space-4); }
+    .main-content:has(.nodemap-container) { height: auto; overflow: visible; padding: var(--space-4); }
+    .nodemap-container { flex-direction: column; }
+    .nodemap-canvas { min-height: 60vh; }
+    .nodemap-panel { width: auto; }
+    .card-grid { grid-template-columns: 1fr; }
 }
