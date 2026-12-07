@@ -192,6 +192,9 @@ namespace NodeQuest.Shared.Infrastructure.Migrations
                         .HasMaxLength(120)
                         .HasColumnType("TEXT");
 
+                    b.Property<Guid?>("OwnerId")
+                        .HasColumnType("TEXT");
+
                     b.Property<int>("TeamSize")
                         .HasColumnType("INTEGER");
 

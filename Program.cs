@@ -1,4 +1,5 @@
 using Microsoft.EntityFrameworkCore;
+using NodeQuest.Features.Auth;
 using NodeQuest.Features.GitTrigger;
 using NodeQuest.Features.NodeMap;
 using NodeQuest.Features.Projects;
@@ -12,6 +13,7 @@ builder.Services.AddRazorComponents()
     .AddInteractiveServerComponents();
 
 builder.Services.AddSharedInfrastructure(builder.Configuration);
+builder.Services.AddAuthFeature();
 builder.Services.AddProjectsFeature();
 builder.Services.AddNodeMapFeature();
 builder.Services.AddScopeGuardFeature();
@@ -21,15 +23,16 @@ builder.Services.AddControllers();
 
 var app = builder.Build();
 
-// Auto-migrate in Development
-if (app.Environment.IsDevelopment())
+// Auto-migrate SQLite in Development (Supabase/PostgreSQL uses supabase/schema.sql)
+var connStr = SharedServiceCollectionExtensions.ResolveConnectionString(builder.Configuration);
+if (app.Environment.IsDevelopment() && !SharedServiceCollectionExtensions.IsPostgresConnectionString(connStr))
 {
     using var scope = app.Services.CreateScope();
     var factory = scope.ServiceProvider.GetRequiredService<IDbContextFactory<AppDbContext>>();
     await using var db = await factory.CreateDbContextAsync();
     await db.Database.MigrateAsync();
 }
-else
+else if (!app.Environment.IsDevelopment())
 {
     app.UseExceptionHandler("/Error", createScopeForErrors: true);
     app.UseHsts();

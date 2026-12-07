@@ -1,0 +1,87 @@
+@page "/register"
+@using NodeQuest.Features.Auth.Models
+@using NodeQuest.Features.Auth.Services
+
+@inject SupabaseAuthService AuthService
+@inject AuthSessionService SessionService
+@inject NavigationManager Nav
+
+<PageTitle>Create Account — NodeQuest</PageTitle>
+
+<div class="page-header">
+    <div>
+        <h1 class="page-title">Create Account</h1>
+        <p class="page-subtitle">Register a new NodeQuest account</p>
+    </div>
+</div>
+
+@if (_error is not null)
+{
+    <div class="error-message" style="max-width:520px">@_error</div>
+}
+@if (_success is not null)
+{
+    <div class="success-message" style="max-width:520px">@_success</div>
+}
+
+<div class="card" style="max-width:520px">
+    <EditForm Model="_model" OnValidSubmit="SubmitAsync">
+        <DataAnnotationsValidator />
+
+        <div class="form-group">
+            <label>Email</label>
+            <InputText @bind-Value="_model.Email" type="email" class="w-full" placeholder="dev@studio.com" />
+            <ValidationMessage For="() => _model.Email" class="validation-message" />
+        </div>
+
+        <div class="form-group">
+            <label>Password <span class="text-muted text-sm">(min 6 characters)</span></label>
+            <InputText @bind-Value="_model.Password" type="password" class="w-full" placeholder="••••••••" />
+            <ValidationMessage For="() => _model.Password" class="validation-message" />
+        </div>
+
+        <div class="form-group">
+            <label>Confirm Password</label>
+            <InputText @bind-Value="_model.ConfirmPassword" type="password" class="w-full" placeholder="••••••••" />
+            <ValidationMessage For="() => _model.ConfirmPassword" class="validation-message" />
+        </div>
+
+        <div class="btn-row">
+            <button type="submit" class="btn btn-primary" disabled="@_submitting">
+                @(_submitting ? "Creating account…" : "Create Account")
+            </button>
+            <a href="/login" class="btn btn-secondary">Back to Sign In</a>
+        </div>
+    </EditForm>
+</div>
+
+@code {
+    private readonly RegisterRequest _model = new();
+    private string? _error;
+    private string? _success;
+    private bool _submitting;
+
+    private async Task SubmitAsync()
+    {
+        _submitting = true;
+        _error = _success = null;
+
+        var result = await AuthService.SignUpAsync(_model);
+        _submitting = false;
+
+        if (!result.Success)
+        {
+            _error = result.Message ?? "Registration failed.";
+            return;
+        }
+
+        if (result.Session is not null)
+        {
+            await SessionService.SetSessionAsync(result.Session);
+            Nav.NavigateTo("/", forceLoad: true);
+            return;
+        }
+
+        _success = result.Message;
+    }
+}

@@ -1,0 +1,81 @@
+@page "/login"
+@using NodeQuest.Features.Auth.Models
+@using NodeQuest.Features.Auth.Services
+
+@inject SupabaseAuthService AuthService
+@inject AuthSessionService SessionService
+@inject NavigationManager Nav
+
+<PageTitle>Sign In — NodeQuest</PageTitle>
+
+<div class="page-header">
+    <div>
+        <h1 class="page-title">Sign In</h1>
+        <p class="page-subtitle">Access your team's NodeQuest projects online</p>
+    </div>
+</div>
+
+@if (!AuthService.IsConfigured)
+{
+    <div class="card" style="max-width:520px;border-color:var(--color-active)">
+        <div class="card-title" style="color:var(--color-active)">Supabase Setup Required</div>
+        <p class="text-sm text-muted" style="margin:0">
+            Configure <code>Supabase:Url</code> and <code>Supabase:AnonKey</code> via
+            <code>dotnet user-secrets</code> or hosting environment variables to enable online multi-user login.
+        </p>
+    </div>
+}
+
+@if (_error is not null)
+{
+    <div class="error-message" style="max-width:520px">@_error</div>
+}
+
+<div class="card" style="max-width:520px">
+    <EditForm Model="_model" OnValidSubmit="SubmitAsync">
+        <DataAnnotationsValidator />
+
+        <div class="form-group">
+            <label>Email</label>
+            <InputText @bind-Value="_model.Email" type="email" class="w-full" placeholder="dev@studio.com" />
+            <ValidationMessage For="() => _model.Email" class="validation-message" />
+        </div>
+
+        <div class="form-group">
+            <label>Password</label>
+            <InputText @bind-Value="_model.Password" type="password" class="w-full" placeholder="••••••••" />
+            <ValidationMessage For="() => _model.Password" class="validation-message" />
+        </div>
+
+        <div class="btn-row">
+            <button type="submit" class="btn btn-primary" disabled="@_submitting">
+                @(_submitting ? "Signing in…" : "Sign In")
+            </button>
+            <a href="/register" class="btn btn-secondary">Create Account</a>
+        </div>
+    </EditForm>
+</div>
+
+@code {
+    private readonly LoginRequest _model = new();
+    private string? _error;
+    private bool _submitting;
+
+    private async Task SubmitAsync()
+    {
+        _submitting = true;
+        _error = null;
+
+        var result = await AuthService.SignInAsync(_model);
+        _submitting = false;
+
+        if (!result.Success || result.Session is null)
+        {
+            _error = result.Message ?? "Sign in failed.";
+            return;
+        }
+
+        await SessionService.SetSessionAsync(result.Session);
+        Nav.NavigateTo("/", forceLoad: true);
+    }
+}

@@ -48,14 +48,28 @@ NodeQuest/
 
 - [.NET 8 SDK](https://dotnet.microsoft.com/download/dotnet/8.0)
 
-### Run Locally
+### Run Locally (SQLite)
 
 ```bash
 dotnet restore
 dotnet tool restore
-dotnet ef database update   # optional in Development; Program.cs auto-migrates on startup
+dotnet ef database update   # optional in Development; Program.cs auto-migrates SQLite on startup
 dotnet run
 ```
+
+### Connect to Supabase (PostgreSQL + Multi-User Auth)
+
+1. Create a free project at [supabase.com](https://supabase.com).
+2. In the **Supabase SQL Editor**, run the contents of [supabase/schema.sql](supabase/schema.sql) to create all tables, relationships, and Row Level Security (RLS) policies.
+3. Copy your **Project URL**, **anon public key** (Project Settings → API), and **PostgreSQL connection string** (Project Settings → Database → URI).
+4. Store them securely using `dotnet user-secrets` (locally) or environment variables (on your hosting platform) — **never commit keys to Git**:
+   ```bash
+   dotnet user-secrets set "Supabase:Url" "https://YOUR_PROJECT_REF.supabase.co"
+   dotnet user-secrets set "Supabase:AnonKey" "YOUR_SUPABASE_ANON_KEY"
+   dotnet user-secrets set "Supabase:DbConnectionString" "postgresql://postgres:YOUR_DB_PASSWORD@db.YOUR_PROJECT_REF.supabase.co:5432/postgres"
+   ```
+   On a cloud host (Railway, Render, Fly.io, Azure App Service), set the same keys as environment variables using `__` instead of `:` (`Supabase__Url`, `Supabase__AnonKey`, `Supabase__DbConnectionString`).
+5. Run the app and sign up / sign in at `/login` or `/register` so each user sees and manages their own projects.
 
 ### Seed Demo Data
 

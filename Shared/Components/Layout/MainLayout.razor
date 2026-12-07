@@ -1,4 +1,6 @@
+@using NodeQuest.Features.Auth.Services
 @inherits LayoutComponentBase
+@inject AuthSessionService SessionService
 
 <div class="page">
     <NavMenu />
@@ -6,3 +8,13 @@
         @Body
     </main>
 </div>
+
+@code {
+    protected override async Task OnAfterRenderAsync(bool firstRender)
+    {
+        if (firstRender)
+        {
+            await SessionService.EnsureHydratedAsync();
+        }
+    }
+}

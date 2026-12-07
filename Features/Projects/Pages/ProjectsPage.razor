@@ -1,11 +1,17 @@
 @page "/"
+@using NodeQuest.Features.Auth.Services
 @using NodeQuest.Features.NodeMap.Services
 @using NodeQuest.Features.Projects.Services
 @using NodeQuest.Features.ScopeGuard.Services
+@using NodeQuest.Shared.Models
+
+@implements IDisposable
 
 @inject IProjectsService ProjectsService
 @inject INodeMapService NodeMapService
 @inject ScopeGuardDataService ScopeGuardData
+@inject ICurrentUserService CurrentUser
+@inject SupabaseAuthService AuthService
 @inject NavigationManager Nav
 
 <PageTitle>Projects — NodeQuest</PageTitle>
@@ -22,6 +28,20 @@
         <a href="/projects/create" class="btn btn-primary">➕ New Project</a>
     </div>
 </div>
+
+@if (AuthService.IsConfigured && !CurrentUser.IsAuthenticated)
+{
+    <div class="card" style="display:flex;align-items:center;justify-content:space-between;gap:16px;flex-wrap:wrap;border-color:var(--color-available)">
+        <div>
+            <div style="font-weight:600">Sign in to sync your projects online</div>
+            <div class="text-sm text-muted">You are currently viewing unowned/local projects.</div>
+        </div>
+        <div class="btn-row">
+            <a href="/login" class="btn btn-primary btn-sm">Sign In</a>
+            <a href="/register" class="btn btn-secondary btn-sm">Create Account</a>
+        </div>
+    </div>
+}
 
 @if (_error is not null)
 {
@@ -87,8 +107,23 @@ else
 
     protected override async Task OnInitializedAsync()
     {
+        CurrentUser.OnAuthStateChanged += HandleAuthChanged;
         _projects = [..await ProjectsService.GetProjectsAsync()];
         _loading = false;
+    }
+
+    private void HandleAuthChanged()
+    {
+        InvokeAsync(async () =>
+        {
+            _projects = [..await ProjectsService.GetProjectsAsync()];
+            StateHasChanged();
+        });
+    }
+
+    public void Dispose()
+    {
+        CurrentUser.OnAuthStateChanged -= HandleAuthChanged;
     }
 
     private async Task SeedDemoAsync()

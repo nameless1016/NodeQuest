@@ -6,6 +6,9 @@ public sealed class Project
 {
     public Guid Id { get; set; } = Guid.NewGuid();
 
+    /// <summary>Supabase auth user ID of the project owner (null for legacy/local projects).</summary>
+    public Guid? OwnerId { get; set; }
+
     [Required, MaxLength(120)]
     public string Name { get; set; } = string.Empty;
 

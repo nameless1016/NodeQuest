@@ -1,16 +1,23 @@
 using Microsoft.EntityFrameworkCore;
 using NodeQuest.Features.Projects.Models;
 using NodeQuest.Shared.Infrastructure;
+using NodeQuest.Shared.Models;
 using System.Text.RegularExpressions;
 
 namespace NodeQuest.Features.Projects.Services;
 
-public sealed class ProjectsService(IDbContextFactory<AppDbContext> dbFactory) : IProjectsService
+public sealed class ProjectsService(
+    IDbContextFactory<AppDbContext> dbFactory,
+    ICurrentUserService currentUser) : IProjectsService
 {
     public async Task<IReadOnlyList<Project>> GetProjectsAsync(CancellationToken ct = default)
     {
         await using var db = await dbFactory.CreateDbContextAsync(ct);
-        return await db.Projects.OrderByDescending(p => p.CreatedAt).ToListAsync(ct);
+        var userId = currentUser.UserId;
+        return await db.Projects
+            .Where(p => userId.HasValue ? (p.OwnerId == userId.Value || p.OwnerId == null) : p.OwnerId == null)
+            .OrderByDescending(p => p.CreatedAt)
+            .ToListAsync(ct);
     }
 
     public async Task<Project?> GetByIdAsync(Guid id, CancellationToken ct = default)
@@ -38,6 +45,7 @@ public sealed class ProjectsService(IDbContextFactory<AppDbContext> dbFactory) :
         if (exists) return (null, $"A project with key '{project.Key}' already exists.");
 
         project.Id = Guid.NewGuid();
+        project.OwnerId = currentUser.UserId;
         project.CreatedAt = DateTime.UtcNow;
         db.Projects.Add(project);
         await db.SaveChangesAsync(ct);
